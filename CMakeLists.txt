@@ -8,6 +8,8 @@ project(openlibm
         VERSION ${CMAKE_MATCH_1}
         LANGUAGES C ASM)
 
+include(GNUInstallDirs)
+
 option(BUILD_SHARED_LIBS "Build using shared libraries" ON)
 
 add_library("${PROJECT_NAME}")

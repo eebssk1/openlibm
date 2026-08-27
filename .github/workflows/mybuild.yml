@@ -1,0 +1,101 @@
+name: CI
+
+on:
+  push:
+    branches: [ "master" ]
+  workflow_dispatch:
+
+jobs:
+  buildx86:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/eebssk1/debian-trixie:latest
+
+    steps:
+      - uses: actions/checkout@v2
+      - name: load toolchain
+        run: curl -sL "https://github.com/eebssk1/aio_tc_build/releases/latest/download/x86_64-linux-gnu-native.tb2" | tar -C /opt --bz -x || exit 255
+      - name: build  
+        run: |
+          export BASE=$PWD
+          export PATH=/opt/x86_64-linux-gnu/bin:$PATH
+          export CFLAGS="-march=broadwell -mtune=broadwell -O3 -D__1ENABLE_AGGRESSIVE_GRAPHITE9__ -flimit-function-alignment -falign-functions=32:18:16:12 -falign-loops=32:16:16:11 -falign-jumps=32:16:16:11 -fmin-function-alignment=8 -ffunction-sections -fdata-sections -Wa,-O2"
+          mkdir build && cd build
+          cmake .. -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=$BASE/out -DBUILD_SHARED_LIBS=OFF || exit 255
+          make -j2 VERBOSE=1 || exit 255
+          make install
+          PF=$(printf '%s' "${BASE}/out" | sed 's/[\/&]/\\&/g')
+          sed -i "s/${PF}/\${pcfiledir}\/\.\.\/\.\./g" $BASE/out/lib/pkgconfig/openlibm.pc
+          mkdir $BASE/out/lib64
+          # Dual-version glibc symbol shim: re-exports the functions glibc
+          # re-versioned (pow@2.29, fmod@2.38, ...) under their newer versions
+          # via .symver; glibc-fake.map assigns everything else to 2.2.5.
+          gcc -fPIC -Oz -Wa,-O2 -c $BASE/glibc-compat.c -o $BASE/glibc-compat.o || exit 255
+          gcc -fPIC -O3 -Wa,-O2 -Wl,--whole-archive $BASE/out/lib/libopenlibm.a -Wl,--no-whole-archive $BASE/glibc-compat.o -shared -o libm.so.6 -Wl,-O3,--relax,-soname,libm.so.6,--version-script=$BASE/glibc-fake.map || exit 255
+          mv libm.so.6 $BASE/out/lib64
+          ln -s ./libopenlibm.a $BASE/out/lib/libm.a
+          ln -s ./libm.so.6 $BASE/out/lib64/libm.so
+      - name: pack
+        run: |
+          mv out $PWD/openlibm-build
+          tar --bz -cf openlibm-build-x86.tb2 openlibm-build
+      - name: upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: files-x86
+          path: "*.tb2"
+      - name: release
+        uses: ncipollo/release-action@v1
+        with:
+          allowUpdates: true
+          artifacts: "*.tb2"
+          commit: master
+          makeLatest: true
+          tag: nightly
+
+  buildarm:
+    runs-on: ubuntu-24.04-arm
+    container:
+      image: ghcr.io/eebssk1/debian-trixie:latest
+
+    steps:
+      - uses: actions/checkout@v2
+      - name: load toolchain
+        run: curl -sL "https://github.com/eebssk1/aio_tc_build/releases/latest/download/aarch64-linux-gnu-native.tb2" | tar -C /opt --bz -x || exit 255
+      - name: build  
+        run: |
+          export BASE=$PWD
+          export PATH=/opt/aarch64-linux-gnu/bin:$PATH
+          export CFLAGS="-mtune=cortex-a55 -O3 -D__1ENABLE_AGGRESSIVE_GRAPHITE9__ -flimit-function-alignment -falign-functions=32:16:16:12 -falign-loops=32:14:16:12 -falign-jumps=32:14:16:12 -ffunction-sections -fdata-sections"
+          mkdir build && cd build
+          cmake .. -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=$BASE/out -DBUILD_SHARED_LIBS=OFF || exit 255
+          make -j2 VERBOSE=1 || exit 255
+          make install
+          PF=$(printf '%s' "${BASE}/out" | sed 's/[\/&]/\\&/g')
+          sed -i "s/${PF}/\${pcfiledir}\/\.\.\/\.\./g" $BASE/out/lib/pkgconfig/openlibm.pc
+          mkdir $BASE/out/lib64
+          # Dual-version glibc symbol shim: re-exports the functions glibc
+          # re-versioned (pow@2.29, fmod@2.38, ...) under their newer versions
+          # via .symver; glibc-fake-arm.map assigns everything else to 2.17.
+          gcc -fPIC -Oz -c $BASE/glibc-compat.c -o $BASE/glibc-compat.o || exit 255
+          gcc -fPIC -O3 -Wl,--whole-archive $BASE/out/lib/libopenlibm.a -Wl,--no-whole-archive $BASE/glibc-compat.o -shared -o libm.so.6 -Wl,-O3,--relax,-soname,libm.so.6,--version-script=$BASE/glibc-fake-arm.map || exit 255
+          mv libm.so.6 $BASE/out/lib64
+          ln -s ./libopenlibm.a $BASE/out/lib/libm.a
+          ln -s ./libm.so.6 $BASE/out/lib64/libm.so
+      - name: pack
+        run: |
+          mv out $PWD/openlibm-build
+          tar --bz -cf openlibm-build-arm.tb2 openlibm-build
+      - name: upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: files-arm
+          path: "*.tb2"
+      - name: release
+        uses: ncipollo/release-action@v1
+        with:
+          allowUpdates: true
+          artifacts: "*.tb2"
+          commit: master
+          makeLatest: true
+          tag: nightly
