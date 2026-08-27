@@ -239,19 +239,7 @@ OLM_DLLEXPORT int feupdateenv(const fenv_t *__envp);
 OLM_DLLEXPORT int feenableexcept(int __mask);
 OLM_DLLEXPORT int fedisableexcept(int __mask);
 
-/* We currently provide no external definition of fegetexcept(). */
-static inline int
-fegetexcept(void)
-{
-	uint16_t __control;
-
-	/*
-	 * We assume that the masks for the x87 and the SSE unit are
-	 * the same.
-	 */
-	__fnstcw(&__control);
-	return (~__control & FE_ALL_EXCEPT);
-}
+OLM_DLLEXPORT int fegetexcept(void);
 
 #endif /* __BSD_VISIBLE */
 

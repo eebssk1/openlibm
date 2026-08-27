@@ -224,3 +224,16 @@ fedisableexcept(int mask)
 	}
 	return (omask);
 }
+
+int
+fegetexcept(void)
+{
+	uint16_t control;
+
+	/*
+	 * We assume that the masks for the x87 and the SSE unit are
+	 * the same.
+	 */
+	__fnstcw(&control);
+	return (~control & FE_ALL_EXCEPT);
+}

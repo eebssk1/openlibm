@@ -31,6 +31,8 @@
 
 #ifdef _WIN32
 #define __fenv_static OLM_DLLEXPORT
+#else
+#define __fenv_static
 #endif
 #include <openlibm_fenv.h>
 
@@ -159,4 +161,17 @@ fedisableexcept(int mask)
 	mxcsr |= mask << _SSE_EMASK_SHIFT;
 	__ldmxcsr(mxcsr);
 	return (omask);
+}
+
+int
+fegetexcept(void)
+{
+	uint16_t control;
+
+	/*
+	 * We assume that the masks for the x87 and the SSE unit are
+	 * the same.
+	 */
+	__fnstcw(&control);
+	return (~control & FE_ALL_EXCEPT);
 }
