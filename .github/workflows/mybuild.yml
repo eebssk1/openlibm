@@ -19,7 +19,7 @@ jobs:
         run: |
           export BASE=$PWD
           export PATH=/opt/x86_64-linux-gnu/bin:$PATH
-          export CFLAGS="-march=broadwell -mtune=broadwell -O3 -D__1ENABLE_AGGRESSIVE_GRAPHITE9__ -flimit-function-alignment -falign-functions=32:18:16:12 -falign-loops=32:16:16:11 -falign-jumps=32:16:16:11 -fmin-function-alignment=8 -ffunction-sections -fdata-sections -Wa,-O2"
+          export CFLAGS="-march=broadwell -mtune=broadwell -O3 -D__1ENABLE_AGGRESSIVE_GRAPHITE9__ -flimit-function-alignment -falign-loops=32:16:16:11 -ffunction-sections -fdata-sections -Wa,-O2"
           mkdir build && cd build
           cmake .. -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=$BASE/out -DBUILD_SHARED_LIBS=OFF || exit 255
           make -j2 VERBOSE=1 || exit 255
@@ -66,7 +66,7 @@ jobs:
         run: |
           export BASE=$PWD
           export PATH=/opt/aarch64-linux-gnu/bin:$PATH
-          export CFLAGS="-mtune=cortex-a55 -O3 -D__1ENABLE_AGGRESSIVE_GRAPHITE9__ -flimit-function-alignment -falign-functions=32:16:16:12 -falign-loops=32:14:16:12 -falign-jumps=32:14:16:12 -ffunction-sections -fdata-sections"
+          export CFLAGS="-mtune=cortex-a55 -O3 -D__1ENABLE_AGGRESSIVE_GRAPHITE9__ -flimit-function-alignment -falign-loops=32:14:16:12 -ffunction-sections -fdata-sections"
           mkdir build && cd build
           cmake .. -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=$BASE/out -DBUILD_SHARED_LIBS=OFF || exit 255
           make -j2 VERBOSE=1 || exit 255
