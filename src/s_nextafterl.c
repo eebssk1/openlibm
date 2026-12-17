@@ -67,10 +67,18 @@ nextafterl(long double x, long double y)
 		    ux.bits.exp += 1;
 	    }
 	}
+#ifdef OPENLIBM_FIX_NEXT_FAMILY
+	if(ux.bits.exp==0x7fff) { t = x+x; }	/* raise overflow; return the bitwise neighbor */
+#else
 	if(ux.bits.exp==0x7fff) return x+x;	/* overflow  */
+#endif
 	if(ux.bits.exp==0) {			/* underflow */
 	    mask_nbit_l(ux);
+#ifdef OPENLIBM_FIX_NEXT_FAMILY
+	    t = x*x;			/* the neighbor may already be zero */
+#else
 	    t = ux.e * ux.e;
+#endif
 	    if(t!=ux.e)			/* raise underflow flag */
 		return ux.e;
 	}

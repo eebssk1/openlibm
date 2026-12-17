@@ -5,97 +5,90 @@ on:
     branches: [ "master" ]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency: openlibm-nightly
+
 jobs:
-  buildx86:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86
+            runner: ubuntu-latest
+            cpu: X64
+            url: https://github.com/eebssk1/aio_tc_build/releases/download/20261210_llvm/LLVM-23.1.7-Linux-x64-SBr-HWt-RT6.tb2
+          - arch: arm
+            runner: ubuntu-24.04-arm
+            cpu: ARM64
+            url: https://github.com/eebssk1/aio_tc_build/releases/download/20261210_llvm/LLVM-23.1.7-Linux-a64-81r-82t-RT2.tb2
+    runs-on: ${{ matrix.runner }}
+    container:
+      image: ghcr.io/eebssk1/debian-trixie:latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Load native Clang and GNU development files
+        env:
+          URL: ${{ matrix.url }}
+        run: |
+          test "$RUNNER_ARCH" = '${{ matrix.cpu }}'
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl bzip2 cmake ninja-build \
+            python3 binutils libc6-dev gcc libstdc++6 zlib1g debian-archive-keyring
+          cd "$RUNNER_TEMP" || exit 1
+          curl -fSL --proto '=https' --retry 3 "$URL" -o llvm.tb2
+          mkdir llvm
+          tar -xjf llvm.tb2 --strip-components=1 -C llvm
+      - name: Build and check static and hybrid package
+        run: |
+          mkdir -p "$RUNNER_TEMP/lists/partial"
+          export APT_CONFIG="$RUNNER_TEMP/sources.conf"
+          printf 'Dir::Etc::sourcelist "%s/glibc.list";\nDir::Etc::sourceparts "-";\nDir::State::lists "%s/lists";\n' \
+            "$RUNNER_TEMP" "$RUNNER_TEMP" > "$APT_CONFIG"
+          printf '%s\n' \
+            'deb-src [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] https://deb.debian.org/debian trixie main' \
+            'deb-src [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] https://deb.debian.org/debian trixie-updates main' \
+            'deb-src [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] https://deb.debian.org/debian-security trixie-security main' \
+            > "$RUNNER_TEMP/glibc.list"
+          apt-get -o APT::Update::Error-Mode=any update
+          python3 -B .github/build-linux.py '${{ matrix.arch }}' "$RUNNER_TEMP/llvm/bin/clang"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: files-${{ matrix.arch }}-${{ github.run_attempt }}
+          path: openlibm-build-${{ matrix.arch }}.tb2
+          if-no-files-found: error
+          compression-level: 0
+
+  release:
+    needs: build
     runs-on: ubuntu-latest
-    container:
-      image: ghcr.io/eebssk1/debian-trixie:latest
-
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v2
-      - name: load toolchain
-        run: curl -sL "https://github.com/eebssk1/aio_tc_build/releases/latest/download/x86_64-linux-gnu-native.tb2" | tar -C /opt --bz -x || exit 255
-      - name: build  
-        run: |
-          export BASE=$PWD
-          export PATH=/opt/x86_64-linux-gnu/bin:$PATH
-          export CFLAGS="-march=broadwell -mtune=broadwell -O3 -D__1ENABLE_AGGRESSIVE_GRAPHITE9__ -flimit-function-alignment -falign-loops=32:16:16:11 -ffunction-sections -fdata-sections -Wa,-O2"
-          mkdir build && cd build
-          cmake .. -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=$BASE/out -DBUILD_SHARED_LIBS=OFF || exit 255
-          make -j2 VERBOSE=1 || exit 255
-          make install
-          PF=$(printf '%s' "${BASE}/out" | sed 's/[\/&]/\\&/g')
-          sed -i "s/${PF}/\${pcfiledir}\/\.\.\/\.\./g" $BASE/out/lib/pkgconfig/openlibm.pc
-          mkdir $BASE/out/lib64
-          # Dual-version glibc symbol shim: re-exports the functions glibc
-          # re-versioned (pow@2.29, fmod@2.38, ...) under their newer versions
-          # via .symver; glibc-fake.map assigns everything else to 2.2.5.
-          gcc -fPIC -Oz -Wa,-O2 -c $BASE/glibc-compat.c -o $BASE/glibc-compat.o || exit 255
-          gcc -fPIC -O3 -Wa,-O2 -Wl,--whole-archive $BASE/out/lib/libopenlibm.a -Wl,--no-whole-archive $BASE/glibc-compat.o -shared -o libm.so.6 -Wl,-O3,--relax,-soname,libm.so.6,--version-script=$BASE/glibc-fake.map || exit 255
-          mv libm.so.6 $BASE/out/lib64
-          ln -s ./libopenlibm.a $BASE/out/lib/libm.a
-          ln -s ./libm.so.6 $BASE/out/lib64/libm.so
-      - name: pack
-        run: |
-          mv out $PWD/openlibm-build
-          tar --bz -cf openlibm-build-x86.tb2 openlibm-build
-      - name: upload
-        uses: actions/upload-artifact@v4
+      # Re-run all jobs together; never mix packages from separate attempts.
+      - uses: actions/download-artifact@v7
         with:
-          name: files-x86
-          path: "*.tb2"
-      - name: release
-        uses: ncipollo/release-action@v1
+          name: files-x86-${{ github.run_attempt }}
+      - uses: actions/download-artifact@v7
+        with:
+          name: files-arm-${{ github.run_attempt }}
+      - run: test -s openlibm-build-x86.tb2 && test -s openlibm-build-arm.tb2
+      - uses: ncipollo/release-action@v1
         with:
           allowUpdates: true
-          artifacts: "*.tb2"
-          commit: master
-          makeLatest: true
-          tag: nightly
-
-  buildarm:
-    runs-on: ubuntu-24.04-arm
-    container:
-      image: ghcr.io/eebssk1/debian-trixie:latest
-
-    steps:
-      - uses: actions/checkout@v2
-      - name: load toolchain
-        run: curl -sL "https://github.com/eebssk1/aio_tc_build/releases/latest/download/aarch64-linux-gnu-native.tb2" | tar -C /opt --bz -x || exit 255
-      - name: build  
-        run: |
-          export BASE=$PWD
-          export PATH=/opt/aarch64-linux-gnu/bin:$PATH
-          export CFLAGS="-mtune=cortex-a55 -O3 -D__1ENABLE_AGGRESSIVE_GRAPHITE9__ -flimit-function-alignment -falign-loops=32:14:16:12 -ffunction-sections -fdata-sections"
-          mkdir build && cd build
-          cmake .. -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=$BASE/out -DBUILD_SHARED_LIBS=OFF || exit 255
-          make -j2 VERBOSE=1 || exit 255
-          make install
-          PF=$(printf '%s' "${BASE}/out" | sed 's/[\/&]/\\&/g')
-          sed -i "s/${PF}/\${pcfiledir}\/\.\.\/\.\./g" $BASE/out/lib/pkgconfig/openlibm.pc
-          mkdir $BASE/out/lib64
-          # Dual-version glibc symbol shim: re-exports the functions glibc
-          # re-versioned (pow@2.29, fmod@2.38, ...) under their newer versions
-          # via .symver; glibc-fake-arm.map assigns everything else to 2.17.
-          gcc -fPIC -Oz -c $BASE/glibc-compat.c -o $BASE/glibc-compat.o || exit 255
-          gcc -fPIC -O3 -Wl,--whole-archive $BASE/out/lib/libopenlibm.a -Wl,--no-whole-archive $BASE/glibc-compat.o -shared -o libm.so.6 -Wl,-O3,--relax,-soname,libm.so.6,--version-script=$BASE/glibc-fake-arm.map || exit 255
-          mv libm.so.6 $BASE/out/lib64
-          ln -s ./libopenlibm.a $BASE/out/lib/libm.a
-          ln -s ./libm.so.6 $BASE/out/lib64/libm.so
-      - name: pack
-        run: |
-          mv out $PWD/openlibm-build
-          tar --bz -cf openlibm-build-arm.tb2 openlibm-build
-      - name: upload
-        uses: actions/upload-artifact@v4
-        with:
-          name: files-arm
-          path: "*.tb2"
-      - name: release
-        uses: ncipollo/release-action@v1
-        with:
-          allowUpdates: true
-          artifacts: "*.tb2"
+          artifacts: openlibm-build-x86.tb2,openlibm-build-arm.tb2
+          artifactErrorsFailBuild: true
+          replacesArtifacts: true
+          removeArtifacts: false
+          omitBodyDuringUpdate: true
+          omitNameDuringUpdate: true
           commit: master
           makeLatest: true
           tag: nightly

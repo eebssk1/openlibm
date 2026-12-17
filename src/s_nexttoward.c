@@ -51,7 +51,11 @@ nexttoward(double x, long double y)
 	    t = x*x;
 	    if(t==x) return t; else return x;	/* raise underflow flag */
 	}
+#ifdef OPENLIBM_FIX_NEXT_FAMILY
+	if((hx>=0) ^ (x < y)) {			/* positive subnormals can have hx == 0 */
+#else
 	if((hx>0.0) ^ (x < y)) {			/* x -= ulp */
+#endif
 	    if(lx==0) hx -= 1;
 	    lx -= 1;
 	} else {				/* x += ulp */
@@ -59,7 +63,11 @@ nexttoward(double x, long double y)
 	    if(lx==0) hx += 1;
 	}
 	ix = hx&0x7ff00000;
+#ifdef OPENLIBM_FIX_NEXT_FAMILY
+	if(ix>=0x7ff00000) { t = x+x; }	/* raise overflow; return the bitwise neighbor */
+#else
 	if(ix>=0x7ff00000) return x+x;	/* overflow  */
+#endif
 	if(ix<0x00100000) {		/* underflow */
 	    t = x*x;
 	    if(t!=x) {		/* raise underflow flag */

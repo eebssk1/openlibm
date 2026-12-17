@@ -47,7 +47,11 @@ nexttowardf(float x, long double y)
 	else					/* x += ulp */
 	    hx += 1;
 	ix = hx&0x7f800000;
+#ifdef OPENLIBM_FIX_NEXT_FAMILY
+	if(ix>=0x7f800000) { t = x+x; }	/* raise overflow; return the bitwise neighbor */
+#else
 	if(ix>=0x7f800000) return x+x;	/* overflow  */
+#endif
 	if(ix<0x00800000) {		/* underflow */
 	    t = x*x;
 	    if(t!=x) {		/* raise underflow flag */

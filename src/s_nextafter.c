@@ -64,7 +64,11 @@ nextafter(double x, double y)
 	    }
 	}
 	hy = hx&0x7ff00000;
+#ifdef OPENLIBM_FIX_NEXT_FAMILY
+	if(hy>=0x7ff00000) { t = x+x; }	/* raise overflow; return the bitwise neighbor */
+#else
 	if(hy>=0x7ff00000) return x+x;	/* overflow  */
+#endif
 	if(hy<0x00100000) {		/* underflow */
 	    t = x*x;
 	    if(t!=x) {		/* raise underflow flag */

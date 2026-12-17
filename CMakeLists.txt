@@ -11,6 +11,7 @@ project(openlibm
 include(GNUInstallDirs)
 
 option(BUILD_SHARED_LIBS "Build using shared libraries" ON)
+option(OPENLIBM_LINUX_HOST_FENV "Linux glibc math-only static profile" OFF)
 
 add_library("${PROJECT_NAME}")
 
@@ -35,35 +36,36 @@ else()
 endif()
 
 
-# Compile flags
-list(APPEND C_ASM_COMPILE_FLAGS "-ffp-contract=off" "-fno-fast-math" "-fno-rounding-math" "-fno-math-errno")
-list(APPEND C_ASM_COMPILE_FLAGS "-fPIC" "-std=c99" "-fno-builtin")
-list(APPEND C_ASM_COMPILE_FLAGS "-Wall" "-Wno-implicit-function-declaration")
-list(APPEND C_ASM_COMPILE_FLAGS "-DASSEMBLER" "-D__BSD_VISIBLE" "-O3")
+# Legacy compile flags (including their public usage requirements).
+if(NOT OPENLIBM_LINUX_HOST_FENV)
+    list(APPEND C_ASM_COMPILE_FLAGS "-ffp-contract=off" "-fno-fast-math" "-fno-rounding-math" "-fno-math-errno")
+    list(APPEND C_ASM_COMPILE_FLAGS "-fPIC" "-std=c99" "-fno-builtin")
+    list(APPEND C_ASM_COMPILE_FLAGS "-Wall" "-Wno-implicit-function-declaration")
+    list(APPEND C_ASM_COMPILE_FLAGS "-DASSEMBLER" "-D__BSD_VISIBLE" "-O3")
 
-# Compiler-specific compile flags
-if("${CMAKE_C_COMPILER_ID}" MATCHES "Clang")
-    list(APPEND C_ASM_COMPILE_FLAGS "-fno-strict-aliasing" "-ffp-exception-behavior=strict")
-elseif("${CMAKE_C_COMPILER_ID}" STREQUAL "GNU")
-    list(APPEND C_ASM_COMPILE_FLAGS "-fno-gnu89-inline")
-else()
-    message(FATAL_ERROR "${PROJECT_NAME} not set up to be compiled with ${CMAKE_C_COMPILER_ID}")
+    # Compiler-specific compile flags
+    if("${CMAKE_C_COMPILER_ID}" MATCHES "Clang")
+        list(APPEND C_ASM_COMPILE_FLAGS "-fno-strict-aliasing" "-ffp-exception-behavior=strict")
+    elseif("${CMAKE_C_COMPILER_ID}" STREQUAL "GNU")
+        list(APPEND C_ASM_COMPILE_FLAGS "-fno-gnu89-inline")
+    else()
+        message(FATAL_ERROR "${PROJECT_NAME} not set up to be compiled with ${CMAKE_C_COMPILER_ID}")
+    endif()
+
+    # Architecture-specific compile flags - take advantage of sse on x86
+    if(${OPENLIBM_ARCH_FOLDER} STREQUAL "i387")
+        list(APPEND C_ASM_COMPILE_FLAGS "-march=i686" "-m32" "-msse2" "-mfpmath=sse")
+    elseif(${OPENLIBM_ARCH_FOLDER} STREQUAL "amd64")
+        list(APPEND C_ASM_COMPILE_FLAGS "-m64" "-msse2" "-mfpmath=sse")
+    endif()
+
+    # Suppress warnings if requested
+    if(OPENLIBM_SUPPRESS_WARNINGS)
+        list(APPEND C_ASM_COMPILE_FLAGS "-w")
+    endif()
+
+    target_compile_options("${PROJECT_NAME}" PUBLIC ${C_ASM_COMPILE_FLAGS})
 endif()
-
-# Architecture-specific compile flags - take advantage of sse on x86
-if(${OPENLIBM_ARCH_FOLDER} STREQUAL "i387")
-    list(APPEND C_ASM_COMPILE_FLAGS "-march=i686" "-m32" "-msse2" "-mfpmath=sse")
-elseif(${OPENLIBM_ARCH_FOLDER} STREQUAL "amd64")
-    list(APPEND C_ASM_COMPILE_FLAGS "-m64" "-msse2" "-mfpmath=sse")
-endif()
-
-# Suppress warnings if requested
-if(OPENLIBM_SUPPRESS_WARNINGS)
-    list(APPEND C_ASM_COMPILE_FLAGS "-w")
-endif()
-
-# Add compile flags
-target_compile_options("${PROJECT_NAME}" PUBLIC ${C_ASM_COMPILE_FLAGS})
 
 # Project Source
 set(PROJECT_SRC "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -536,11 +538,20 @@ foreach(FILE_TO_REMOVE ${OPENLIBM_ASM_SOURCE})
 endforeach()
 
 
+if(OPENLIBM_LINUX_HOST_FENV)
+    list(REMOVE_ITEM OPENLIBM_C_SOURCE "${PROJECT_SRC}/${OPENLIBM_ARCH_FOLDER}/fenv.c")
+endif()
+
 # Add sources
 target_sources("${PROJECT_NAME}" PRIVATE ${OPENLIBM_C_SOURCE}
                                          ${OPENLIBM_ASM_SOURCE}
 )
 
+
+if(OPENLIBM_LINUX_HOST_FENV)
+    include(cmake/LinuxHostFenv.cmake)
+    return()
+endif()
 
 # Include directories
 list(APPEND OPENLIBM_INCLUDE_DIRS

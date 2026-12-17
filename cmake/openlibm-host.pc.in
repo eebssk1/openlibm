@@ -1,0 +1,8 @@
+prefix=${pcfiledir}/@pc_to_prefix@
+libdir=${pcfiledir}/..
+
+Name: openlibm-host
+Description: Static OpenLibm math with the target glibc floating-point environment
+Version: @PROJECT_VERSION@
+Cflags:
+Libs: ${libdir}/libopenlibm.a -lm
