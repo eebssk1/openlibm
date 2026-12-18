@@ -30,10 +30,19 @@
 #error "Unsupported long double format"
 #endif
 
+#if defined(OPENLIBM_FIX_NEXT_FAMILY) && defined(OPENLIBM_USE_HOST_FENV_H) && \
+    defined(__aarch64__) && LDBL_MANT_DIG == 113
+/* Software binary128 arithmetic need not raise flags in the host fenv. */
+#include <openlibm_fenv.h>
+#define NEXTAFTERL_HOST_EXCEPTIONS
+#endif
+
 OLM_DLLEXPORT long double
 nextafterl(long double x, long double y)
 {
+#ifndef NEXTAFTERL_HOST_EXCEPTIONS
 	volatile long double t;
+#endif
 	union IEEEl2bits ux, uy;
 
 	ux.e = x;
@@ -49,8 +58,13 @@ nextafterl(long double x, long double y)
 	    ux.bits.manh = 0;			/* return +-minsubnormal */
 	    ux.bits.manl = 1;
 	    ux.bits.sign = uy.bits.sign;
+#ifdef NEXTAFTERL_HOST_EXCEPTIONS
+	    feraiseexcept(FE_UNDERFLOW | FE_INEXACT);
+	    return ux.e;
+#else
 	    t = ux.e*ux.e;
 	    if(t==ux.e) return t; else return ux.e; /* raise underflow flag */
+#endif
 	}
 	if((x>0.0) ^ (x<y)) {			/* x -= ulp */
 	    if(ux.bits.manl==0) {
@@ -67,13 +81,19 @@ nextafterl(long double x, long double y)
 		    ux.bits.exp += 1;
 	    }
 	}
-#ifdef OPENLIBM_FIX_NEXT_FAMILY
+#ifdef NEXTAFTERL_HOST_EXCEPTIONS
+	if(ux.bits.exp==0x7fff)
+	    feraiseexcept(FE_OVERFLOW | FE_INEXACT);
+#elif defined(OPENLIBM_FIX_NEXT_FAMILY)
 	if(ux.bits.exp==0x7fff) { t = x+x; }	/* raise overflow; return the bitwise neighbor */
 #else
 	if(ux.bits.exp==0x7fff) return x+x;	/* overflow  */
 #endif
 	if(ux.bits.exp==0) {			/* underflow */
 	    mask_nbit_l(ux);
+#ifdef NEXTAFTERL_HOST_EXCEPTIONS
+	    feraiseexcept(FE_UNDERFLOW | FE_INEXACT);
+#else
 #ifdef OPENLIBM_FIX_NEXT_FAMILY
 	    t = x*x;			/* the neighbor may already be zero */
 #else
@@ -81,6 +101,7 @@ nextafterl(long double x, long double y)
 #endif
 	    if(t!=ux.e)			/* raise underflow flag */
 		return ux.e;
+#endif
 	}
 	return ux.e;
 }
