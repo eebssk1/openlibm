@@ -97,6 +97,14 @@ foreach(config IN LISTS CMAKE_BUILD_TYPE CMAKE_CONFIGURATION_TYPES)
     string(TOUPPER "${config}" config)
     set_property(TARGET openlibm PROPERTY INTERPROCEDURAL_OPTIMIZATION_${config} OFF)
 endforeach()
+# Nightly only: keep both -mllvm prefixes together through CMake option
+# de-duplication, outside the ABI probes and all global/compiler link flags.
+if(OPENLIBM_NIGHTLY_AIREGEVT)
+    if(NOT CMAKE_C_COMPILER_ID STREQUAL "Clang")
+        message(FATAL_ERROR "Nightly AIRegEvt requires Clang")
+    endif()
+    list(APPEND kernel_options "SHELL:-mllvm --regalloc-enable-advisor=release -mllvm --enable-local-reassign=true")
+endif()
 target_compile_options(openlibm PRIVATE "$<$<COMPILE_LANGUAGE:C>:${kernel_options}>")
 target_compile_definitions(openlibm PRIVATE __BSD_VISIBLE OPENLIBM_USE_HOST_FENV_H OPENLIBM_STATIC_LIB
     OPENLIBM_FIX_NEXT_FAMILY "$<$<COMPILE_LANGUAGE:ASM>:ASSEMBLER>")

@@ -285,7 +285,9 @@ def build(arch, clang, archive, out, work):
     shutil.copyfile(Path(__file__).with_name('hybrid-compat.c'), relink / 'hybrid-compat.c')
     compile_flags = ['-std=c99', '-O3', '-fPIC', '-fno-builtin', '-fno-fast-math', '-frounding-math',
                      '-fmath-errno', '-ffp-contract=off', '-ffp-exception-behavior=strict', '-fno-strict-aliasing',
-                     '-ffunction-sections', '-fdata-sections', '-fno-lto', '-c', 'hybrid-compat.c', '-o', 'compat.o']
+                     '-ffunction-sections', '-fdata-sections', '-fno-lto',
+                     '-mllvm', '--regalloc-enable-advisor=release', '-mllvm', '--enable-local-reassign=true',
+                     '-c', 'hybrid-compat.c', '-o', 'compat.o']
     link = ['-fno-lto', '-fuse-ld=bfd', '--rtlib=libgcc', '-static-libgcc', '-shared',
             '-Wl,-z,defs,-z,text,-z,now,-z,relro,-z,noexecstack,-soname,libm.so.6',
             '-Wl,--version-script=public.map,--no-undefined-version,-Map=link.map',

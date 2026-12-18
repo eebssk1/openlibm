@@ -13,6 +13,7 @@ from datetime import date
 from pathlib import Path
 
 LINKS = {'lib/libm.a': 'libopenlibm.a', 'lib64/libm.so': 'libm.so.6'}
+AIREGEVT = ['-mllvm', '--regalloc-enable-advisor=release', '-mllvm', '--enable-local-reassign=true']
 
 
 def require(ok, message):
@@ -29,6 +30,19 @@ def tuning(cpu):
     return ['-mtune=broadwell'] if cpu == 'x86_64' else []
 
 
+def compile_flags(args, asm=False):
+    # Validate the ordered pairs before set-based checks. No other backend
+    # arguments (including joined forms or stray operands) are expected.
+    if not asm:
+        require('-mllvm' in args, args)
+        start = args.index('-mllvm')
+        end = start + len(AIREGEVT)
+        require(args[start:end] == AIREGEVT, args)
+        args = args[:start] + args[end:]
+    require(not any(a.startswith(('-mllvm', '--', '-Xclang', '@')) for a in args), args)
+    return set(args)
+
+
 def check_build(build, cc, cpu):
     strict = {'-std=c99', '-fno-builtin', '-fno-fast-math', '-frounding-math', '-fmath-errno',
               '-ffp-contract=off', '-ffp-exception-behavior=strict', '-fno-lto',
@@ -39,11 +53,11 @@ def check_build(build, cc, cpu):
     for entry in json.loads((build / 'compile_commands.json').read_text()):
         line = entry['command']
         args = shlex.split(line)
-        flags = set(args)
         source = Path(entry['file'])
-        require(Path(args[0]).samefile(cc) and common <= flags and source.stem != 'fenv', line)
         asm = source.suffix == '.S'
         require(asm or source.suffix == '.c', line)
+        flags = compile_flags(args, asm)
+        require(Path(args[0]).samefile(cc) and common <= flags and source.stem != 'fenv', line)
         require(('-DASSEMBLER' in flags and not strict & flags) if asm else strict <= flags, line)
         allowed = common.copy()
         if not asm:
@@ -179,6 +193,8 @@ def add_hybrid(arch, cc, work, prefix, archive, files):
     hybrid = out.rename(prefix / 'hybrid')
     relink = hybrid / 'relink'
     record = json.loads((relink / 'build.json').read_text())
+    compile_flags(record['compile'])
+    require(not any(a.startswith('-mllvm') or a in AIREGEVT for a in record['link']), 'Backend flags on link')
     payload.update(relink / name for name in ('abi.tsv', 'members.tsv', 'build.json', 'hybrid-compat.c',
                                               'legacy.h', 'public.map'))
     payload.update(relink / arg for arg in record['link'] if arg.startswith('fenv/'))
@@ -286,6 +302,7 @@ def build_package(arch, cc, work):
     build, prefix = work / 'build', work / 'openlibm-build'
     subprocess.run(['cmake', '-S', '.', '-B', build, '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release',
                     '-DBUILD_SHARED_LIBS=OFF', '-DOPENLIBM_LINUX_HOST_FENV=ON',
+                    '-DOPENLIBM_NIGHTLY_AIREGEVT=ON',
                     f'-DCMAKE_C_COMPILER={cc}', f'-DCMAKE_ASM_COMPILER={cc}',
                     '-DCMAKE_C_FLAGS=' + ' '.join([*tuning(cpu), '-ffunction-sections', '-fdata-sections']),
                     '-DCMAKE_ASM_FLAGS=' + ' '.join(tuning(cpu)), '-DCMAKE_ASM_FLAGS_RELEASE=',
