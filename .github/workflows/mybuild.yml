@@ -80,6 +80,14 @@ jobs:
         with:
           name: files-arm-${{ github.run_attempt }}
       - run: test -s openlibm-build-x86.tb2 && test -s openlibm-build-arm.tb2
+      - name: delete tag if exists
+        uses: ClementTsang/delete-tag-and-release@v0.4.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        continue-on-error: true
+        with:
+          delete_release: true
+          tag_name: ${{ env.VER }}
       - uses: ncipollo/release-action@v1
         with:
           allowUpdates: true
