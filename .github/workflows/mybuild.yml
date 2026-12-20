@@ -19,11 +19,11 @@ jobs:
           - arch: x86
             runner: ubuntu-latest
             cpu: X64
-            url: https://github.com/eebssk1/aio_tc_build/releases/download/20261210_llvm/LLVM-23.1.7-Linux-x64-SBr-HWt-RT6.tb2
+            url: https://github.com/eebssk1/aio_tc_build/releases/download/20261220_llvm/LLVM-23.1.8-Linux-x64-SBr-HWt-RT6.tb2
           - arch: arm
             runner: ubuntu-24.04-arm
             cpu: ARM64
-            url: https://github.com/eebssk1/aio_tc_build/releases/download/20261210_llvm/LLVM-23.1.7-Linux-a64-81r-82t-RT2.tb2
+            url: https://github.com/eebssk1/aio_tc_build/releases/download/20261220_llvm/LLVM-23.1.8-Linux-a64-81r-82t-RT2.tb2
     runs-on: ${{ matrix.runner }}
     container:
       image: ghcr.io/eebssk1/debian-trixie:latest
