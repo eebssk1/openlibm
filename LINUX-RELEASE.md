@@ -1,7 +1,7 @@
 # Linux nightly: choose one math library
 
 Extract the **x86** (x86-64) or **arm** (AArch64) archive into a fresh directory.
-These are native Debian trixie/glibc builds using the supplied Clang 23.1.7
+These are native Debian trixie/glibc builds using the supplied Clang 23
 drivers' default ISAs, not generic CPU builds. Move `openlibm-build/` as a unit,
 preserving symlinks. Run examples there with system headers and a clean search
 path (no stale libraries, preloads or pkg-config overrides). Use `-fno-builtin`
